@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Zombie Survival: Boss Hunt</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101519;color:#fff;font-family:system-ui,Arial;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh;background:#18211e}
+#hud{position:absolute;top:8px;left:8px;right:8px;display:flex;gap:7px;align-items:center;justify-content:space-between;pointer-events:none;font-weight:800;text-shadow:1px 2px 3px #000;font-size:13px}
+.pill{background:#101820c9;border:1px solid #ffffff30;border-radius:10px;padding:7px 9px}
+#healthOuter{width:95px;height:9px;background:#4a2020;border-radius:8px;overflow:hidden;margin-top:4px}#health{height:100%;width:100%;background:#4ce079}
+#bossBar{position:absolute;top:60px;left:15%;width:70%;display:none;text-align:center;font-size:12px;font-weight:900;text-shadow:1px 2px #000}
+#bossOuter{height:13px;background:#3d1515;border:1px solid #fff5;border-radius:10px;overflow:hidden;margin-top:4px}#bossHealth{height:100%;width:100%;background:#e43b3b}
+#message{position:absolute;top:26%;left:5%;width:90%;text-align:center;font-size:clamp(24px,6vw,42px);font-weight:1000;text-shadow:0 3px 8px #000;display:none}
+#submessage{font-size:15px;font-weight:600;margin-top:10px}
+#overlay{position:absolute;inset:0;background:linear-gradient(#071017b8,#071017e8);display:flex;align-items:center;justify-content:center;padding:22px}
+.panel{max-width:440px;width:100%;text-align:center;background:#17232bdc;border:1px solid #ffffff30;border-radius:18px;padding:22px;box-shadow:0 12px 40px #0008}
+h1{margin:0 0 10px;font-size:clamp(28px,7vw,42px);line-height:1.05;color:#f4d46b}p{line-height:1.45;color:#d5e0e3}
+button{border:0;border-radius:12px;background:#e8b83d;color:#18202a;font-weight:1000;font-size:18px;padding:13px 24px;margin-top:10px;width:100%;cursor:pointer}
+.small{font-size:12px;color:#aabac2}
+#controls{position:absolute;bottom:16px;left:0;right:0;height:140px;pointer-events:none}
+#stickBase{position:absolute;left:22px;bottom:10px;width:112px;height:112px;border-radius:50%;background:#ffffff20;border:2px solid #ffffff55;pointer-events:auto}
+#stick{position:absolute;left:32px;top:32px;width:44px;height:44px;border-radius:50%;background:#dbe7ef99;border:2px solid #fff9}
+.action{position:absolute;right:22px;bottom:18px;width:75px;height:75px;border-radius:50%;background:#d94337d9;border:2px solid #fff8;color:white;font-size:14px;pointer-events:auto;display:flex;align-items:center;justify-content:center;text-align:center}
+#reload{right:105px;bottom:12px;width:56px;height:56px;background:#607b91dd;font-size:12px}
+#hint{position:absolute;bottom:160px;left:0;right:0;text-align:center;color:#ffffffa8;font-size:11px;pointer-events:none}
+@media(min-width:700px){#stickBase{left:40px} .action{right:40px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="pill"><div id="levelTxt">LEVEL 1</div><div id="placeTxt">ABANDONED TOWN</div></div>
+ <div class="pill">❤️ <span id="hpTxt">100</span><div id="healthOuter"><div id="health"></div></div></div>
+ <div class="pill">🔫 <span id="ammoTxt">12 / 60</span></div>
+ <div class="pill">☠️ <span id="killsTxt">0</span></div>
+</div>
+<div id="bossBar"><div id="bossName">BOSS</div><div id="bossOuter"><div id="bossHealth"></div></div></div>
+<div id="message"><div id="msgTitle"></div><div id="submessage"></div></div>
+<div id="hint">MOVE: left joystick • SHOOT: red button • Auto-aims nearest enemy</div>
+<div id="controls"><div id="stickBase"><div id="stick"></div></div><div class="action" id="fire">FIRE</div><div class="action" id="reload">RELOAD</div></div>
+<div id="overlay"><div class="panel"><h1>ZOMBIE<br>SURVIVAL</h1><p><b>BOSS HUNT</b><br>Explore a new location every level. Each place has its own named boss. Zombies get faster, tougher, and more numerous as you progress.</p><p class="small">Move with the joystick • Fire to auto-aim • Reload when needed • Survive and defeat the boss to advance</p><button id="startBtn">START SURVIVAL</button></div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const places=[
+ {name:'ABANDONED TOWN',floor:'#343c38',accent:'#66736a',sky:'#192b2b',boss:'THE STREET BUTCHER'},
+ {name:'FOGGY CEMETERY',floor:'#28342c',accent:'#50644c',sky:'#101d20',boss:'THE GRAVE KEEPER'},
+ {name:'DARK HOSPITAL',floor:'#343b40',accent:'#71818a',sky:'#1a2834',boss:'THE MUTANT DOCTOR'},
+ {name:'INFECTED FOREST',floor:'#26382c',accent:'#4b6942',sky:'#10221a',boss:'THE FOREST GIANT'},
+ {name:'RUINED FACTORY',floor:'#3a3430',accent:'#79614b',sky:'#251b19',boss:'THE IRON BRUTE'},
+ {name:'UNDERGROUND BUNKER',floor:'#30353b',accent:'#66717c',sky:'#121820',boss:'THE BUNKER COMMANDER'},
+ {name:'FLOODED SUBWAY',floor:'#25363a',accent:'#54737a',sky:'#111e26',boss:'THE TUNNEL STALKER'},
+ {name:'BURNING CITY',floor:'#46332c',accent:'#a65c36',sky:'#261512',boss:'THE ASHEN KING'},
+ {name:'ABANDONED PRISON',floor:'#343239',accent:'#716779',sky:'#19151f',boss:'THE WARDEN'},
+ {name:'ROOFTOP EVACUATION ZONE',floor:'#3b3b40',accent:'#797e8a',sky:'#202531',boss:'THE ALPHA OVERLORD'}
+];
+let player={x:0,y:0,r:15,hp:100,speed:190,ammo:12,reserve:60,angle:0,shotCd:0,inv:0};
+let enemies=[],bullets=[],particles=[],level=1,kills=0,need=0,spawned=0,boss=null,playing=false,transition=0;
+let joy={x:0,y:0,active:false,id:null,cx:0,cy:0},fireHeld=false;
+const $=id=>document.getElementById(id);
+function place(){return places[(level-1)%places.length]}
+function resetLevel(){
+ enemies=[];bullets=[];particles=[];boss=null;spawned=0;need=5+level*3;
+ player.x=W/2;player.y=H/2;player.hp=Math.min(100,player.hp+18);player.inv=1.3;
+ $('levelTxt').textContent='LEVEL '+level;$('placeTxt').textContent=place().name;
+ $('bossBar').style.display='none';showMessage('LEVEL '+level,place().name+' — clear the infected and face the boss',1600);
+}
+function showMessage(title,sub,ms=1300){$('msgTitle').textContent=title;$('submessage').textContent=sub;$('message').style.display='block';transition=ms/1000}
+function hideMessage(){$('message').style.display='none'}
+function start(){level=1;kills=0;player.hp=100;player.ammo=12;player.reserve=60;playing=true;$('overlay').style.display='none';resetLevel()}
+$('startBtn').onclick=start;
+function rand(a,b){return a+Math.random()*(b-a)}
+function spawnZombie(isBoss=false){
+ let side=Math.floor(Math.random()*4),x,y;
+ if(side===0){x=rand(0,W);y=-35}else if(side===1){x=W+35;y=rand(0,H)}else if(side===2){x=rand(0,W);y=H+35}else{x=-35;y=rand(0,H)}
+ let hp=isBoss? 140+level*45 : 22+level*7;
+ enemies.push({x,y,r:isBoss?28:15,hp,max:hp,speed:isBoss?42+level*3:rand(35,54)+level*5,damage:isBoss?22:8+Math.floor(level*.8),boss:isBoss,hit:0,phase:rand(0,6.28)});
+ if(isBoss){boss=enemies[enemies.length-1];$('bossBar').style.display='block';$('bossName').textContent='LEVEL '+level+' BOSS — '+place().boss}
+}
+function spawnForLevel(){if(spawned<need){spawnZombie();spawned++}else if(enemies.length===0&&!boss){spawnZombie(true)}}
+function reload(){if(player.ammo<12&&player.reserve>0){let n=Math.min(12-player.ammo,player.reserve);player.ammo+=n;player.reserve-=n}}
+function shoot(){
+ if(!playing||player.shotCd>0)return;
+ if(player.ammo<=0){reload();return}
+ let target=null,dist=Infinity;
+ for(let e of enemies){let d=Math.hypot(e.x-player.x,e.y-player.y);if(d<dist){dist=d;target=e}}
+ let ang=target?Math.atan2(target.y-player.y,target.x-player.x):player.angle;
+ player.angle=ang;player.ammo--;player.shotCd=.22;
+ bullets.push({x:player.x+Math.cos(ang)*18,y:player.y+Math.sin(ang)*18,vx:Math.cos(ang)*520,vy:Math.sin(ang)*520,life:.65,damage:25+level*2});
+ for(let i=0;i<3;i++)particles.push({x:player.x+Math.cos(ang)*20,y:player.y+Math.sin(ang)*20,vx:rand(-60,60),vy:rand(-60,60),life:.12,color:'#ffdb78'});
+}
+$('fire').addEventListener('pointerdown',e=>{e.preventDefault();fireHeld=true;shoot()});
+$('fire').addEventListener('pointerup',()=>fireHeld=false);$('fire').addEventListener('pointercancel',()=>fireHeld=false);
+$('reload').addEventListener('pointerdown',e=>{e.preventDefault();reload()});
+const base=$('stickBase'),stick=$('stick');
+base.addEventListener('pointerdown',e=>{e.preventDefault();joy.active=true;joy.id=e.pointerId;let r=base.getBoundingClientRect();joy.cx=r.left+r.width/2;joy.cy=r.top+r.height/2;base.setPointerCapture(e.pointerId);moveJoy(e)});
+base.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.id)moveJoy(e)});
+function moveJoy(e){let dx=e.clientX-joy.cx,dy=e.clientY-joy.cy,m=Math.hypot(dx,dy),lim=38;if(m>lim){dx=dx/m*lim;dy=dy/m*lim}joy.x=dx/lim;joy.y=dy/lim;stick.style.transform=`translate(${dx}px,${dy}px)`}
+function endJoy(e){if(e.pointerId===joy.id){joy.active=false;joy.x=joy.y=0;stick.style.transform='translate(0,0)'}}
+base.addEventListener('pointerup',endJoy);base.addEventListener('pointercancel',endJoy);
+addEventListener('keydown',e=>{if(e.key===' '){shoot()}if(e.key==='r')reload()});
+function drawBackground(){
+ let p=place(),idx=(level-1)%places.length;
+ // Atmospheric sky and distant haze
+ let sky=ctx.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,p.sky);sky.addColorStop(.42,p.accent+'55');sky.addColorStop(1,p.floor);
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ // distant skyline / trees / structures, unique silhouette per location
+ ctx.save();ctx.globalAlpha=.9;
+ for(let i=0;i<14;i++){
+  let x=i*W/12-30,base=H*.48,hh=45+(i*37%95);
+  ctx.fillStyle=idx===3?'#101c16':idx===1?'#111a18':idx===2?'#172128':'#101719';
+  if(idx===3||idx===1){ // forest or cemetery tree silhouettes
+   ctx.fillRect(x+18,base-hh*.25,9,hh*.9);
+   for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(x+22,base-hh+k*17);ctx.lineTo(x-12-k*2,base-hh*.35+k*13);ctx.lineTo(x+55+k*2,base-hh*.35+k*13);ctx.closePath();ctx.fill()}
+  }else{
+   ctx.fillRect(x,base-hh,65,hh);
+   ctx.fillStyle='#d6c18a22';for(let wy=base-hh+12;wy<base-8;wy+=19)for(let wx=x+9;wx<x+58;wx+=17)ctx.fillRect(wx,wy,7,9);
+  }
+ }
+ ctx.restore();
+ // ground plane with subtle perspective grid and worn texture
+ let ground=ctx.createLinearGradient(0,H*.42,0,H);ground.addColorStop(0,p.floor);ground.addColorStop(1,'#090d0d');
+ ctx.fillStyle=ground;ctx.fillRect(0,H*.43,W,H*.57);
+ ctx.save();ctx.globalAlpha=.18;ctx.strokeStyle='#b6b6a0';ctx.lineWidth=1;
+ for(let i=0;i<18;i++){let y=H*.47+i*i*H*.0017;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ for(let i=-8;i<18;i++){ctx.beginPath();ctx.moveTo(W/2+(i-1)*W*.08,H*.43);ctx.lineTo(W/2+i*W*.22,H);ctx.stroke()}
+ ctx.restore();
+ // location-specific environmental props
+ const prop=(x,y,w,h,color)=>{ctx.fillStyle='#0008';ctx.fillRect(x+4,y+5,w,h);ctx.fillStyle=color;ctx.fillRect(x,y,w,h);ctx.fillStyle='#ffffff18';ctx.fillRect(x+3,y+3,w-6,3)};
+ for(let i=0;i<10;i++){
+  let x=(i*173+level*47)%Math.max(1,W-70),y=H*.48+(i*83%Math.max(1,H*.43));
+  if(idx===0||idx===7){prop(x,y,36,25,'#454b48');ctx.fillStyle='#151b1b';ctx.fillRect(x+7,y+6,9,7);ctx.fillRect(x+22,y+6,8,7);}
+  else if(idx===1||idx===8){ctx.fillStyle='#4a5146';ctx.fillRect(x+14,y,5,36);ctx.fillStyle='#73786b';ctx.fillRect(x,y+5,34,4);ctx.fillRect(x+4,y-3,4,13)}
+  else if(idx===2||idx===4||idx===5){prop(x,y,42,30,idx===2?'#52616a':'#4a4d4d');ctx.fillStyle='#9daeb0';ctx.fillRect(x+7,y+7,26,3)}
+  else if(idx===3){ctx.fillStyle='#243a27';ctx.beginPath();ctx.arc(x+18,y+10,18,0,6.28);ctx.fill();ctx.fillStyle='#4c3b2a';ctx.fillRect(x+15,y+20,6,22)}
+  else {prop(x,y,48,18,'#3c484b');ctx.fillStyle='#111';ctx.fillRect(x+5,y+19,8,5);ctx.fillRect(x+34,y+19,8,5)}
+ }
+ // cracks, debris, stains and scattered stones
+ for(let i=0;i<34;i++){
+  let x=(i*97+level*29)%W,y=H*.48+(i*61%Math.max(1,H*.5));
+  ctx.strokeStyle=i%3===0?'#080b0bbb':'#d5d0b51c';ctx.lineWidth=i%4===0?2:1;
+  ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+7+(i%9),y+4+(i%7));ctx.lineTo(x+13+(i%12),y+2);ctx.stroke();
+  if(i%5===0){ctx.fillStyle='#090c0b88';ctx.beginPath();ctx.ellipse(x+20,y+8,9,4,.2,0,6.28);ctx.fill()}
+ }
+ // fog banks and cinematic vignette
+ let fog=ctx.createLinearGradient(0,H*.35,0,H*.78);fog.addColorStop(0,'#c6d0d015');fog.addColorStop(1,'#c6d0d000');ctx.fillStyle=fog;ctx.fillRect(0,H*.35,W,H*.45);
+ let vignette=ctx.createRadialGradient(W/2,H*.55,Math.min(W,H)*.18,W/2,H*.55,Math.max(W,H)*.72);vignette.addColorStop(0,'#00000000');vignette.addColorStop(1,'#00000099');ctx.fillStyle=vignette;ctx.fillRect(0,0,W,H);
+}
+function drawHuman(x,y,angle,zombie=false,bossDraw=false){
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+ let scale=bossDraw?1.65:1;ctx.scale(scale,scale);
+ // shadow
+ ctx.fillStyle='#0007';ctx.beginPath();ctx.ellipse(0,11,18,8,0,0,6.28);ctx.fill();
+ // legs and boots
+ ctx.strokeStyle=zombie?'#485b3d':'#29384a';ctx.lineWidth=7;ctx.lineCap='round';
+ ctx.beginPath();ctx.moveTo(-5,4);ctx.lineTo(-9,15);ctx.moveTo(5,4);ctx.lineTo(9,15);ctx.stroke();
+ ctx.fillStyle=zombie?'#2c3929':'#111923';ctx.fillRect(-14,13,10,5);ctx.fillRect(5,13,10,5);
+ // torso
+ ctx.fillStyle=zombie?'#64734c':'#2d5277';ctx.fillRect(-9,-5,18,14);
+ ctx.fillStyle=zombie?'#39472f':'#1c354c';ctx.fillRect(-8,3,16,5);
+ // arms
+ ctx.strokeStyle=zombie?'#697b50':'#b78b6a';ctx.lineWidth=5;
+ ctx.beginPath();ctx.moveTo(-8,-2);ctx.lineTo(-14,4);ctx.lineTo(-17,0);ctx.moveTo(8,-2);ctx.lineTo(14,2);ctx.lineTo(16,-2);ctx.stroke();
+ // neck/head
+ ctx.fillStyle=zombie?'#84915b':'#c99d7a';ctx.fillRect(-3,-10,6,5);
+ ctx.beginPath();ctx.arc(0,-14,7,0,6.28);ctx.fill();
+ if(zombie){ctx.fillStyle='#a82720';ctx.fillRect(-4,-16,3,2);ctx.fillRect(2,-16,3,2);ctx.strokeStyle='#293325';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-4,-10);ctx.lineTo(4,-9);ctx.stroke()}
+ else {ctx.fillStyle='#17222a';ctx.fillRect(-7,-19,14,4);ctx.fillStyle='#fff';ctx.fillRect(-4,-14,2,2);ctx.fillRect(2,-14,2,2)}
+ // gun pointed forward
+ ctx.fillStyle=zombie?'#36422d':'#151a20';ctx.fillRect(10,-4,17,5);ctx.fillStyle='#68737b';ctx.fillRect(21,-5,7,3);
+ ctx.restore();
+}
+function draw(){
+ drawBackground();
+ // blood pools
+ for(let e of enemies){if(e.hp<e.max*.7){ctx.fillStyle='#5a111b55';ctx.beginPath();ctx.ellipse(e.x,e.y+9,e.r*1.2,e.r*.5,0,0,6.28);ctx.fill()}}
+ for(let b of bullets){ctx.strokeStyle='#ffd36b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x-b.vx*.025,b.y-b.vy*.025);ctx.stroke()}
+ for(let e of enemies){drawHuman(e.x,e.y,Math.atan2(player.y-e.y,player.x-e.x),true,e.boss);if(e.boss){ctx.fillStyle='#ff4b4b';ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillText('BOSS',e.x,e.y-42)}}
+ drawHuman(player.x,player.y,player.angle,false,false);
+ for(let p of particles){ctx.globalAlpha=Math.max(0,p.life*8);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,4,4)}ctx.globalAlpha=1;
+}
+function update(dt){
+ if(!playing)return;
+ if(transition>0){transition-=dt;if(transition<=0)hideMessage()}
+ player.shotCd-=dt;player.inv-=dt;
+ player.x=Math.max(18,Math.min(W-18,player.x+joy.x*player.speed*dt));player.y=Math.max(30,Math.min(H-25,player.y+joy.y*player.speed*dt));
+ if(fireHeld)shoot();
+ for(let b of bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;for(let e of enemies){if(e.hp>0&&Math.hypot(b.x-e.x,b.y-e.y)<e.r+4){e.hp-=b.damage;b.life=0;e.hit=.1;for(let i=0;i<5;i++)particles.push({x:e.x,y:e.y,vx:rand(-90,90),vy:rand(-90,90),life:.25,color:'#9a3029'});break}}}
+ bullets=bullets.filter(b=>b.life>0);
+ for(let e of enemies){let dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy)||1;e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt;if(d<player.r+e.r&&player.inv<=0){player.hp-=e.damage*dt;player.inv=.04} }
+ let dead=enemies.filter(e=>e.hp<=0);for(let e of dead){kills++;if(e.boss){boss=null;level++;player.hp=Math.min(100,player.hp+25);player.reserve+=18;showMessage('BOSS DEFEATED!','Next level: '+place().name,1800);transition=1.8;setTimeout(()=>{if(playing)resetLevel()},1800)}}
+ enemies=enemies.filter(e=>e.hp>0);
+ if(!boss&&transition<=0&&spawned<need&&enemies.length<Math.min(5+level,12)){spawnZombie();spawned++}
+ if(!boss&&transition<=0&&spawned>=need&&enemies.length===0)spawnZombie(true);
+ for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
+ if(player.hp<=0){player.hp=0;playing=false;$('overlay').style.display='flex';$('overlay').innerHTML='<div class="panel"><h1>YOU WERE OVERRUN</h1><p>You reached <b>LEVEL '+level+'</b> and defeated '+kills+' zombies.</p><button id="startBtn">TRY AGAIN</button></div>';$('startBtn').onclick=start}
+ $('hpTxt').textContent=Math.ceil(player.hp);$('health').style.width=Math.max(0,player.hp)+'%';$('ammoTxt').textContent=player.ammo+' / '+player.reserve;$('killsTxt').textContent=kills;
+ if(boss){$('bossHealth').style.width=Math.max(0,boss.hp/boss.max*100)+'%'}
+}
+let last=performance.now();function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script>
+</body></html>
