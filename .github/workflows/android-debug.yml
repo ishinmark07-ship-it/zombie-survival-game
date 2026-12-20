@@ -10,6 +10,10 @@ on:
       - 'package.json'
       - 'capacitor.config.ts'
       - 'manifest.webmanifest'
+      - 'vite.config.js'
+      - 'public/**'
+      - 'sw.js'
+      - 'icons/**'
       - '.github/workflows/android-debug.yml'
 
 permissions:
