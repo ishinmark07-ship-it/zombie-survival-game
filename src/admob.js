@@ -22,7 +22,7 @@ function setAdStatus(message) {
   if (!status) {
     status = document.createElement('div');
     status.id = 'ad-debug-status';
-    status.style.cssText = 'position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:99999;padding:8px 10px;border:1px solid #69eaff;background:#07152eee;color:#bdf8ff;font:12px monospace;text-align:center;border-radius:8px;pointer-events:none';
+    status.style.cssText = 'position:fixed;left:8px;right:8px;top:calc(8px + env(safe-area-inset-top));z-index:99999;padding:4px 7px;border:1px solid #69eaff;background:#07152eee;color:#bdf8ff;font:10px monospace;text-align:center;border-radius:6px;pointer-events:none;max-height:26px;overflow:hidden';
     document.body.appendChild(status);
   }
   status.textContent = 'AD TEST STATUS: ' + message;
