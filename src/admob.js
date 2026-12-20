@@ -18,18 +18,16 @@ let startAttempted = false;
 
 function setAdStatus(message) {
   console.info('[SPACE IMPACT ADS]', message);
-  const overlay = document.getElementById('overlay');
-  if (!overlay) return;
   let status = document.getElementById('ad-debug-status');
   if (!status) {
     status = document.createElement('div');
     status.id = 'ad-debug-status';
-    status.style.cssText = 'font:10px Arial,sans-serif;color:#9fb4d2;text-align:center;margin-top:8px;opacity:.85';
-    const panel = overlay.querySelector('.panel');
-    if (panel) panel.appendChild(status);
+    status.style.cssText = 'position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:99999;padding:8px 10px;border:1px solid #69eaff;background:#07152eee;color:#bdf8ff;font:12px monospace;text-align:center;border-radius:8px;pointer-events:none';
+    document.body.appendChild(status);
   }
-  if (status) status.textContent = 'AD TEST: ' + message;
+  status.textContent = 'AD TEST STATUS: ' + message;
 }
+
 
 function isMenuVisible() {
   const overlay = document.getElementById('overlay');
