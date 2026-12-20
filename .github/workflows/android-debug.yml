@@ -1,0 +1,87 @@
+name: Build SPACE IMPACT Android test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'src/**'
+      - 'package.json'
+      - 'capacitor.config.ts'
+      - 'manifest.webmanifest'
+      - '.github/workflows/android-debug.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build web game
+        run: npm run build
+
+      - name: Generate Android project
+        run: npx cap add android
+
+      - name: Sync Capacitor plugins
+        run: npx cap sync android
+
+      - name: Configure AdMob application ID
+        env:
+          ADMOB_APP_ID: ca-app-pub-5090799510258858~3197166367
+        run: |
+          mkdir -p android/app/src/main/res/values
+          cat > android/app/src/main/res/values/admob.xml <<'EOF'
+          <resources>
+            <string name="admob_app_id" translatable="false">${ADMOB_APP_ID}</string>
+          </resources>
+          EOF
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          marker = '<application'
+          if 'com.google.android.gms.ads.APPLICATION_ID' not in s:
+              i = s.find('>', s.find(marker))
+              if i < 0:
+                  raise SystemExit('Could not find Android application tag')
+              meta = '\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/admob_app_id" />'
+              s = s[:i+1] + meta + s[i+1:]
+              p.write_text(s)
+          PY
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: space-impact-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
