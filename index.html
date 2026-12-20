@@ -21,15 +21,28 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
   hull:new THREE.ConeGeometry(.25,.95,8),
   wing:(()=>{const s=new THREE.Shape();s.moveTo(0,.3);s.lineTo(.85,-.12);s.lineTo(.72,-.4);s.lineTo(.1,-.2);s.lineTo(-.72,-.4);s.lineTo(-.85,-.12);s.closePath();return new THREE.ExtrudeGeometry(s,{depth:.16,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.04,bevelThickness:.04})})(),
   crystal:new THREE.IcosahedronGeometry(1,1),rock:new THREE.DodecahedronGeometry(1,1),
-  ring:new THREE.TorusGeometry(1,.035,10,64),bolt:new THREE.CapsuleGeometry(.035,.22,4,8),
+  ring:new THREE.TorusGeometry(1,.035,10,64),panel:new THREE.BoxGeometry(1,1,1),bolt:new THREE.CapsuleGeometry(.035,.22,4,8),
   engine:new THREE.CylinderGeometry(.09,.16,.34,16),flame:new THREE.ConeGeometry(.09,.55,12)
  };
- function add(parent,g,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o}
+ function add(parent,g,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
  function makeShip(parent,pal,scale=1){
   const g=new THREE.Group();parent.add(g);
   const wings=add(g,geo.wing,material(pal.wing,.85,.22,pal.glow),0,0,0,scale,scale,scale);wings.rotation.x=-.12;
   add(g,geo.hull,material(pal.body,.85,.2,pal.glow),0,.12,.2,scale,scale,scale);
   add(g,geo.sphere,material(pal.glass,.55,.12,0x247dff),0,.14,.38,.13*scale,.2*scale,.06*scale);
+  const trim=material(0x9bb8ce,.9,.24,0x102b48),dark=material(0x101b2b,.72,.38),gold=material(0xd7e4ed,.88,.2);
+  // Layered armor, wing edge rails and mechanical surface details
+  for(const side of [-1,1]){
+   const rail=add(g,geo.panel,trim,side*.49*scale,-.045*scale,.115, .045*scale,.49*scale,.035*scale);rail.rotation.z=side*.42;
+   add(g,geo.panel,dark,side*.28*scale,-.02*scale,.205,.12*scale,.25*scale,.025*scale).rotation.z=side*.24;
+   for(let k=0;k<3;k++)add(g,geo.panel,gold,side*(.22+k*.105)*scale,-(.13+k*.045)*scale,.235,.035*scale,.025*scale,.018*scale);
+   const vent=add(g,geo.panel,dark,side*.36*scale,-.24*scale,.17,.13*scale,.09*scale,.025*scale);vent.rotation.z=side*.2;
+   add(g,geo.sphere,material(0x4beaff,.25,.18,0x38cfff),side*.36*scale,-.24*scale,.205,.025*scale,.025*scale,.018*scale);
+  }
+  const spine=add(g,geo.panel,trim,0,-.19*scale,.18,.055*scale,.32*scale,.045*scale);
+  add(g,geo.sphere,material(0x152a43,.85,.18),0,.31*scale,.19,.09*scale,.08*scale,.055*scale);
+  for(let k=0;k<4;k++){const rivet=add(g,geo.sphere,gold,(k%2?1:-1)*.12*scale,.08*scale,.23+(k%2)*.01,.018*scale,.018*scale,.018*scale);}
+
   for(const side of [-1,1]){
    const engine=add(g,geo.engine,material(pal.glow,.45,.22,pal.glow),side*.36*scale,-.25*scale,.08,.72*scale,.7*scale,.72*scale);engine.rotation.z=Math.PI;
    const flame=add(g,geo.flame,material(0x66efff,.2,.2,0x31cfff),side*.36*scale,-.62*scale,.02,.72*scale,.8,.72*scale);flame.rotation.z=Math.PI;
@@ -40,14 +53,15 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
  function texturePlanet(base,accent){
   const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');
   const grad=x.createLinearGradient(0,0,512,256);grad.addColorStop(0,base);grad.addColorStop(.5,accent);grad.addColorStop(1,base);x.fillStyle=grad;x.fillRect(0,0,512,256);
-  for(let i=0;i<90;i++){x.globalAlpha=.12+Math.random()*.2;x.fillStyle=i%2?'#ffffff':'#080d2b';x.beginPath();let yy=Math.random()*256;x.ellipse(Math.random()*512,yy,20+Math.random()*90,2+Math.random()*13,Math.random()*.4,0,Math.PI*2);x.fill()}
+  for(let i=0;i<240;i++){x.globalAlpha=.025+Math.random()*.11;x.fillStyle=i%3?'#ffffff':'#080d2b';x.beginPath();let yy=Math.random()*256;x.ellipse(Math.random()*512,yy,8+Math.random()*70,1+Math.random()*9,Math.random()*.4,0,Math.PI*2);x.fill()}
+  for(let i=0;i<32;i++){x.globalAlpha=.035+Math.random()*.07;x.fillStyle='#d7e9ff';x.beginPath();x.arc(Math.random()*512,Math.random()*256,1+Math.random()*5,0,Math.PI*2);x.fill()}
   x.globalAlpha=1;return new THREE.CanvasTexture(c);
  }
  function makePlanet(parent,x,y,z,r,c1,c2,ring=false){
   const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);
   const tex=texturePlanet(c1,c2),m=new THREE.MeshStandardMaterial({map:tex,roughness:.88,metalness:.05});
   add(g,geo.sphere,m,0,0,0,r,r,r);
-  const atm=add(g,geo.sphere,new THREE.MeshBasicMaterial({color:c2,transparent:true,opacity:.13,side:THREE.BackSide}),0,0,0,r*1.08,r*1.08,r*1.08);
+  const atm=add(g,geo.sphere,new THREE.MeshBasicMaterial({color:c2,transparent:true,opacity:.09,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false}),0,0,0,r*1.12,r*1.12,r*1.12);
   if(ring){const rg=add(g,new THREE.RingGeometry(r*1.25,r*1.8,96),new THREE.MeshStandardMaterial({color:c2,metalness:.7,roughness:.3,side:THREE.DoubleSide,transparent:true,opacity:.7}),0,0,0);rg.rotation.x=.95;rg.rotation.y=.2}
   return g;
  }
@@ -55,8 +69,12 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
   const g=new THREE.Group();const body=add(g,geo.crystal,material(0xff678c,.75,.25,0x501020),0,0,0,.36,.42,.3);
   const wings=add(g,geo.wing,material(0x662b58,.8,.25,0x8f255b),0,-.05,-.08,.52,.48,.55);wings.rotation.z=Math.PI;
   add(g,geo.sphere,material(0xffffff,.3,.12,0xffffff),0,.04,.32,.09,.09,.06);
-  for(const side of [-1,1])add(g,geo.sphere,material(0xff8db2,.4,.2,0xff2c70),side*.25,-.2,.02,.07,.07,.07);
-  const shield=add(g,geo.ring,material(0x66eaff,.4,.2,0x30cfff),0,0,-.1,.58,.58,.58);shield.visible=false;
+  for(const side of [-1,1]){
+   add(g,geo.sphere,material(0xff8db2,.4,.2,0xff2c70),side*.25,-.2,.02,.07,.07,.07);
+   const fin=add(g,geo.crystal,material(0x54213f,.8,.28,0x8f255b),side*.38,-.02,-.12,.16,.3,.12);fin.rotation.z=side*.7;
+   add(g,geo.panel,material(0xffa2bc,.65,.22,0xff477e),side*.16,-.28,.16,.045,.12,.025);
+  }
+  const shield=add(g,geo.ring,material(0x66eaff,.4,.2,0x30cfff),0,0,-.1,.58,.58,.58);shield.visible=false;const core=add(g,geo.sphere,material(0xffd6e4,.4,.12,0xff3f82),0,0,.37,.105,.105,.06);
   g.userData={body,wings,shield};return g;
  }
  function makeRock(){const g=new THREE.Group();add(g,geo.rock,material(0x887e91,.82,.55,0x161020));add(g,geo.crystal,material(0x8afff0,.5,.2,0x27e9d0),0,0,.2,.2,.4,.2).visible=false;return g}
@@ -65,10 +83,10 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
  function init(){
   try{
    renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
-   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
+   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
    scene=new THREE.Scene();camera=new THREE.OrthographicCamera(-innerWidth/200,innerWidth/200,innerHeight/200,-innerHeight/200,.1,100);camera.position.set(0,0,35);camera.lookAt(0,0,0);
    scene.add(new THREE.HemisphereLight(0xb8dfff,0x161027,2.2));
-   const sun=new THREE.DirectionalLight(0xffffff,2.8);sun.position.set(-5,8,12);scene.add(sun);
+   const sun=new THREE.DirectionalLight(0xe5f2ff,3.1);sun.position.set(-5,8,12);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-12;sun.shadow.camera.right=12;sun.shadow.camera.top=12;sun.shadow.camera.bottom=-12;scene.add(sun);
    const rim=new THREE.PointLight(0x42dfff,48,35);rim.position.set(0,3,9);scene.add(rim);
    const purple=new THREE.PointLight(0x8a48ff,28,28);purple.position.set(5,-4,4);scene.add(purple);
    starField=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xa8dfff,size:.035,transparent:true,opacity:.9,sizeAttenuation:true}));
@@ -85,6 +103,8 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.m
    for(const side of [-1,1]){add(bossRig,geo.sphere,material(0xffffff,.2,.1,0xffffff),side*.43,.14,.55,.12,.12,.07);const wing=add(bossRig,geo.wing,material(0x164f79,.85,.2,0x35dfff),side*.82,-.12,-.12,.72,.7,.65);wing.rotation.z=side*.3}
    for(let k=0;k<4;k++){const arm=add(bossRig,geo.crystal,bossMat,Math.cos(k*Math.PI/2)*1.12,Math.sin(k*Math.PI/2)*.78,-.1,.24,.72,.24);arm.rotation.z=-k*Math.PI/2}
    const aura=add(bossRig,geo.ring,material(0x72faff,.5,.2,0x44eaff),0,0,-.35,1.6,1.2,1);aura.rotation.x=.45;
+   for(let k=0;k<6;k++){const fin=add(bossRig,geo.crystal,material(0x152f50,.9,.22,0x1b8dbb),Math.cos(k*Math.PI/3)*1.35,Math.sin(k*Math.PI/3)*1.05,-.12,.22,.52,.18);fin.rotation.z=k*Math.PI/3;}
+   add(bossRig,geo.ring,material(0xffd7a0,.8,.2,0xff9c42),0,0,.5,.58,.58,.58);
    window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight,false);camera.left=-innerWidth/200;camera.right=innerWidth/200;camera.top=innerHeight/200;camera.bottom=-innerHeight/200;camera.updateProjectionMatrix()});
    return true;
   }catch(e){console.warn('3D renderer unavailable; 2D fallback remains active.',e);canvas.style.display='none';return false}
