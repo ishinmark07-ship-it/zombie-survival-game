@@ -1,0 +1,24 @@
+{
+  "id": "./",
+  "name": "SPACE IMPACT — Cosmic Survivor",
+  "short_name": "SPACE IMPACT",
+  "description": "A sci-fi starfighter survival arcade game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050611",
+  "theme_color": "#070817",
+  "categories": [
+    "games",
+    "entertainment"
+  ],
+  "icons": [
+    {
+      "src": "./icons/space-impact.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
