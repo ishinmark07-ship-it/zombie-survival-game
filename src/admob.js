@@ -38,7 +38,7 @@ async function syncMenuBanner() {
   if (!isAndroidApp || !initialized || syncing) return;
   syncing = true;
   try {
-    const shouldShow = isMenuVisible() && document.visibilityState === 'visible';
+    // Keep native banner away from menu/navigation buttons. Show only while the menu is closed.\n    const shouldShow = !isMenuVisible() && document.visibilityState === 'visible';
     if (shouldShow && !bannerVisible) {
       setAdStatus('requesting test banner…');
       await AdMob.showBanner({
