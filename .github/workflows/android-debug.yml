@@ -26,7 +26,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -54,7 +53,7 @@ jobs:
           ADMOB_APP_ID: ca-app-pub-5090799510258858~3197166367
         run: |
           mkdir -p android/app/src/main/res/values
-          cat > android/app/src/main/res/values/admob.xml <<'EOF'
+          cat > android/app/src/main/res/values/admob.xml <<EOF
           <resources>
             <string name="admob_app_id" translatable="false">${ADMOB_APP_ID}</string>
           </resources>
