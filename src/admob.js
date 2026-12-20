@@ -3,19 +3,33 @@ import {
   AdMob,
   AdmobConsentStatus,
   BannerAdSize,
-  BannerAdPosition
+  BannerAdPosition,
+  BannerAdPluginEvents
 } from '@capacitor-community/admob';
 
-// Google demo banner unit: use for development only.
-// Replace with the SPACE IMPACT production unit only after app review/readiness.
 const TEST_BANNER_ID = 'ca-app-pub-3940256099942544/6300978111';
-
 const isAndroidApp =
   Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android';
 
 let initialized = false;
 let bannerVisible = false;
 let syncing = false;
+let startAttempted = false;
+
+function setAdStatus(message) {
+  console.info('[SPACE IMPACT ADS]', message);
+  const overlay = document.getElementById('overlay');
+  if (!overlay) return;
+  let status = document.getElementById('ad-debug-status');
+  if (!status) {
+    status = document.createElement('div');
+    status.id = 'ad-debug-status';
+    status.style.cssText = 'font:10px Arial,sans-serif;color:#9fb4d2;text-align:center;margin-top:8px;opacity:.85';
+    const panel = overlay.querySelector('.panel');
+    if (panel) panel.appendChild(status);
+  }
+  if (status) status.textContent = 'AD TEST: ' + message;
+}
 
 function isMenuVisible() {
   const overlay = document.getElementById('overlay');
@@ -28,27 +42,33 @@ async function syncMenuBanner() {
   try {
     const shouldShow = isMenuVisible() && document.visibilityState === 'visible';
     if (shouldShow && !bannerVisible) {
+      setAdStatus('requesting test banner…');
       await AdMob.showBanner({
         adId: TEST_BANNER_ID,
         adSize: BannerAdSize.ADAPTIVE_BANNER,
         position: BannerAdPosition.BOTTOM_CENTER,
-        margin: 0
+        margin: 0,
+        isTesting: true
       });
       bannerVisible = true;
+      setAdStatus('banner requested; waiting for Google test ad');
     } else if (!shouldShow && bannerVisible) {
       await AdMob.hideBanner();
       bannerVisible = false;
+      setAdStatus('hidden during gameplay');
     }
   } catch (error) {
-    console.warn('[SPACE IMPACT] Test banner unavailable:', error);
+    setAdStatus('banner error: ' + String(error?.message || error));
   } finally {
     syncing = false;
   }
 }
 
 async function startTestAds() {
-  if (!isAndroidApp || initialized) return;
+  if (!isAndroidApp || initialized || startAttempted) return;
+  startAttempted = true;
   try {
+    setAdStatus('checking consent…');
     let consent = await AdMob.requestConsentInfo();
     if (
       consent.isConsentFormAvailable &&
@@ -57,20 +77,22 @@ async function startTestAds() {
       consent = await AdMob.showConsentForm();
     }
     if (!consent.canRequestAds) {
-      console.info('[SPACE IMPACT] Ads not requested: consent is not ready.');
+      setAdStatus('waiting for consent; no ad request made');
       return;
     }
+    setAdStatus('initializing Google Mobile Ads…');
     await AdMob.initialize();
     initialized = true;
+    setAdStatus('SDK ready');
     await syncMenuBanner();
   } catch (error) {
-    console.warn('[SPACE IMPACT] AdMob test setup failed:', error);
+    setAdStatus('setup error: ' + String(error?.message || error));
+    startAttempted = false;
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('load', () => {
   if (!isAndroidApp) return;
-
   const overlay = document.getElementById('overlay');
   if (overlay) {
     new MutationObserver(() => { void syncMenuBanner(); }).observe(overlay, {
@@ -78,11 +100,15 @@ window.addEventListener('DOMContentLoaded', () => {
       attributeFilter: ['style', 'class']
     });
   }
-
   document.addEventListener('visibilitychange', () => {
     void syncMenuBanner();
   });
-
-  // This build intentionally uses Google's demo ad unit only.
-  void startTestAds();
+  void AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
+    setAdStatus('Google test ad loaded');
+  });
+  void AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (error) => {
+    setAdStatus('Google test ad failed: ' + String(error?.message || error));
+  });
+  // Wait until the native Android activity and WebView are fully visible.
+  window.setTimeout(() => { void startTestAds(); }, 1200);
 });
