@@ -13,59 +13,97 @@ const stick=$('stick'),knob=$('knob');function move(e){let r=stick.getBoundingCl
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 (()=>{
  const canvas=document.getElementById('threeLayer');
- let renderer,scene,camera,root,shipGroup,enemyGroup,rockGroup,projectileGroup,bossGroup,planetGroup;
- const mats=new Map(),geos={};
- const mat=(color,metal=0.65,rough=.28,emissive=0x000000)=>{const k=[color,metal,rough,emissive].join(':');if(!mats.has(k))mats.set(k,new THREE.MeshStandardMaterial({color,metalness:metal,roughness:rough,emissive,emissiveIntensity:.65}));return mats.get(k)};
- const geo=(key,make)=>geos[key]||(geos[key]=make());
- const sphere=geo('sphere',()=>new THREE.SphereGeometry(1,24,16));
- const crystal=geo('crystal',()=>new THREE.IcosahedronGeometry(1,1));
- const shipBody=geo('shipBody',()=>new THREE.ConeGeometry(.23,.92,8));
- const wingShape=geo('wing',()=>{const sh=new THREE.Shape();sh.moveTo(0,.28);sh.lineTo(.72,-.12);sh.lineTo(.66,-.34);sh.lineTo(.08,-.18);sh.lineTo(-.66,-.34);sh.lineTo(-.72,-.12);sh.closePath();return new THREE.ExtrudeGeometry(sh,{depth:.12,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.035,bevelThickness:.035})});
- const ringGeo=geo('ring',()=>new THREE.TorusGeometry(1,.035,8,48));
- const cylinder=geo('cyl',()=>new THREE.CylinderGeometry(.08,.15,.38,12));
- function mesh(g,m,parent,x=0,y=0,z=0,sx=1,sy=1,sz=1){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o}
- function group(parent){const g=new THREE.Group();parent.add(g);return g}
- function clear(g){while(g.children.length)g.remove(g.children[g.children.length-1])}
+ let renderer,scene,camera,ship,starField,planetRig,bossRig;
+ const enemyPool=[],rockPool=[],shotPool=[],foePool=[];
+ const material=(color,metalness=.65,roughness=.3,emissive=0)=>new THREE.MeshStandardMaterial({color,metalness,roughness,emissive,emissiveIntensity:.7});
+ const geo={
+  sphere:new THREE.SphereGeometry(1,32,24),
+  hull:new THREE.ConeGeometry(.25,.95,8),
+  wing:(()=>{const s=new THREE.Shape();s.moveTo(0,.3);s.lineTo(.85,-.12);s.lineTo(.72,-.4);s.lineTo(.1,-.2);s.lineTo(-.72,-.4);s.lineTo(-.85,-.12);s.closePath();return new THREE.ExtrudeGeometry(s,{depth:.16,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.04,bevelThickness:.04})})(),
+  crystal:new THREE.IcosahedronGeometry(1,1),rock:new THREE.DodecahedronGeometry(1,1),
+  ring:new THREE.TorusGeometry(1,.035,10,64),bolt:new THREE.CapsuleGeometry(.035,.22,4,8),
+  engine:new THREE.CylinderGeometry(.09,.16,.34,16),flame:new THREE.ConeGeometry(.09,.55,12)
+ };
+ function add(parent,g,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o}
+ function makeShip(parent,pal,scale=1){
+  const g=new THREE.Group();parent.add(g);
+  const wings=add(g,geo.wing,material(pal.wing,.85,.22,pal.glow),0,0,0,scale,scale,scale);wings.rotation.x=-.12;
+  add(g,geo.hull,material(pal.body,.85,.2,pal.glow),0,.12,.2,scale,scale,scale);
+  add(g,geo.sphere,material(pal.glass,.55,.12,0x247dff),0,.14,.38,.13*scale,.2*scale,.06*scale);
+  for(const side of [-1,1]){
+   const engine=add(g,geo.engine,material(pal.glow,.45,.22,pal.glow),side*.36*scale,-.25*scale,.08,.72*scale,.7*scale,.72*scale);engine.rotation.z=Math.PI;
+   const flame=add(g,geo.flame,material(0x66efff,.2,.2,0x31cfff),side*.36*scale,-.62*scale,.02,.72*scale,.8,.72*scale);flame.rotation.z=Math.PI;
+   add(g,geo.sphere,material(0xffffff,.3,.12,0x7dfaff),side*.65*scale,-.03,.13,.07*scale,.07*scale,.07*scale);
+  }
+  return g;
+ }
+ function texturePlanet(base,accent){
+  const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');
+  const grad=x.createLinearGradient(0,0,512,256);grad.addColorStop(0,base);grad.addColorStop(.5,accent);grad.addColorStop(1,base);x.fillStyle=grad;x.fillRect(0,0,512,256);
+  for(let i=0;i<90;i++){x.globalAlpha=.12+Math.random()*.2;x.fillStyle=i%2?'#ffffff':'#080d2b';x.beginPath();let yy=Math.random()*256;x.ellipse(Math.random()*512,yy,20+Math.random()*90,2+Math.random()*13,Math.random()*.4,0,Math.PI*2);x.fill()}
+  x.globalAlpha=1;return new THREE.CanvasTexture(c);
+ }
+ function makePlanet(parent,x,y,z,r,c1,c2,ring=false){
+  const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);
+  const tex=texturePlanet(c1,c2),m=new THREE.MeshStandardMaterial({map:tex,roughness:.88,metalness:.05});
+  add(g,geo.sphere,m,0,0,0,r,r,r);
+  const atm=add(g,geo.sphere,new THREE.MeshBasicMaterial({color:c2,transparent:true,opacity:.13,side:THREE.BackSide}),0,0,0,r*1.08,r*1.08,r*1.08);
+  if(ring){const rg=add(g,new THREE.RingGeometry(r*1.25,r*1.8,96),new THREE.MeshStandardMaterial({color:c2,metalness:.7,roughness:.3,side:THREE.DoubleSide,transparent:true,opacity:.7}),0,0,0);rg.rotation.x=.95;rg.rotation.y=.2}
+  return g;
+ }
+ function makeEnemy(){
+  const g=new THREE.Group();const body=add(g,geo.crystal,material(0xff678c,.75,.25,0x501020),0,0,0,.36,.42,.3);
+  const wings=add(g,geo.wing,material(0x662b58,.8,.25,0x8f255b),0,-.05,-.08,.52,.48,.55);wings.rotation.z=Math.PI;
+  add(g,geo.sphere,material(0xffffff,.3,.12,0xffffff),0,.04,.32,.09,.09,.06);
+  for(const side of [-1,1])add(g,geo.sphere,material(0xff8db2,.4,.2,0xff2c70),side*.25,-.2,.02,.07,.07,.07);
+  const shield=add(g,geo.ring,material(0x66eaff,.4,.2,0x30cfff),0,0,-.1,.58,.58,.58);shield.visible=false;
+  g.userData={body,wings,shield};return g;
+ }
+ function makeRock(){const g=new THREE.Group();add(g,geo.rock,material(0x887e91,.82,.55,0x161020));add(g,geo.crystal,material(0x8afff0,.5,.2,0x27e9d0),0,0,.2,.2,.4,.2).visible=false;return g}
+ function poolGet(pool,i,create,parent){if(!pool[i])pool[i]=create(parent);pool[i].visible=true;return pool[i]}
+ function hideAfter(pool,n){for(let i=n;i<pool.length;i++)pool[i].visible=false}
  function init(){
   try{
    renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
-   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setClearColor(0x000000,0);
-   renderer.outputColorSpace=THREE.SRGBColorSpace;
-   scene=new THREE.Scene();camera=new THREE.OrthographicCamera(-4,4,7,-7,.1,100);camera.position.set(0,0,35);camera.lookAt(0,0,0);
-   scene.add(new THREE.HemisphereLight(0xb9eaff,0x17102f,2.1));
-   const key=new THREE.DirectionalLight(0xffffff,2.2);key.position.set(-4,7,12);scene.add(key);
-   const rim=new THREE.PointLight(0x45dfff,35,30);rim.position.set(0,3,8);scene.add(rim);
-   root=group(scene);planetGroup=group(root);shipGroup=group(root);enemyGroup=group(root);rockGroup=group(root);projectileGroup=group(root);bossGroup=group(root);
-   resize();window.addEventListener('resize',resize);return true;
+   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight,false);renderer.outputColorSpace=THREE.SRGBColorSpace;
+   scene=new THREE.Scene();camera=new THREE.OrthographicCamera(-innerWidth/200,innerWidth/200,innerHeight/200,-innerHeight/200,.1,100);camera.position.set(0,0,35);camera.lookAt(0,0,0);
+   scene.add(new THREE.HemisphereLight(0xb8dfff,0x161027,2.2));
+   const sun=new THREE.DirectionalLight(0xffffff,2.8);sun.position.set(-5,8,12);scene.add(sun);
+   const rim=new THREE.PointLight(0x42dfff,48,35);rim.position.set(0,3,9);scene.add(rim);
+   const purple=new THREE.PointLight(0x8a48ff,28,28);purple.position.set(5,-4,4);scene.add(purple);
+   starField=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({color:0xa8dfff,size:.035,transparent:true,opacity:.9,sizeAttenuation:true}));
+   const arr=new Float32Array(1500*3);for(let i=0;i<1500;i++){arr[i*3]=(Math.random()-.5)*innerWidth/50;arr[i*3+1]=(Math.random()-.5)*innerHeight/50;arr[i*3+2]=-8-Math.random()*18}starField.geometry.setAttribute('position',new THREE.BufferAttribute(arr,3));scene.add(starField);
+   planetRig=new THREE.Group();scene.add(planetRig);
+   makePlanet(planetRig,-innerWidth/205,innerHeight/235,-9,1.55,'#173c7a','#36b6d6',true);
+   makePlanet(planetRig,innerWidth/220,-innerHeight/260,-13,.85,'#692f87','#e47a9e',false);
+   makePlanet(planetRig,innerWidth/260,innerHeight/190,-17,.38,'#9b6234','#f5d17d',false);
+   ship=makeShip(scene,{body:0xb9f7ff,wing:0x1764a5,glow:0x32eaff,glass:0x102f68});
+   bossRig=new THREE.Group();scene.add(bossRig);
+   const bossMat=material(0x42eaff,.9,.2,0x42eaff);
+   add(bossRig,geo.crystal,bossMat,0,0,0,1.05,1.05,.62);
+   add(bossRig,geo.sphere,material(0x10152c,.5,.18),0,0,.42,.42,.42,.18);
+   for(const side of [-1,1]){add(bossRig,geo.sphere,material(0xffffff,.2,.1,0xffffff),side*.43,.14,.55,.12,.12,.07);const wing=add(bossRig,geo.wing,material(0x164f79,.85,.2,0x35dfff),side*.82,-.12,-.12,.72,.7,.65);wing.rotation.z=side*.3}
+   for(let k=0;k<4;k++){const arm=add(bossRig,geo.crystal,bossMat,Math.cos(k*Math.PI/2)*1.12,Math.sin(k*Math.PI/2)*.78,-.1,.24,.72,.24);arm.rotation.z=-k*Math.PI/2}
+   const aura=add(bossRig,geo.ring,material(0x72faff,.5,.2,0x44eaff),0,0,-.35,1.6,1.2,1);aura.rotation.x=.45;
+   window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight,false);camera.left=-innerWidth/200;camera.right=innerWidth/200;camera.top=innerHeight/200;camera.bottom=-innerHeight/200;camera.updateProjectionMatrix()});
+   return true;
   }catch(e){console.warn('3D renderer unavailable; 2D fallback remains active.',e);canvas.style.display='none';return false}
  }
- function resize(){if(!renderer)return;const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.left=-w/200;camera.right=w/200;camera.top=h/200;camera.bottom=-h/200;camera.updateProjectionMatrix()}
  const pos=(x,y)=>[(x-innerWidth/2)/100,(innerHeight/2-y)/100];
  function render(){
   requestAnimationFrame(render);
-  const s=window.__spaceImpact3D;if(!renderer||!s){return}
-  const {W,H,T,p,selectedShip,enemies,asteroids,boss,active,paused,shots,foes,gems,sector}=s;
-  clear(shipGroup);clear(enemyGroup);clear(rockGroup);clear(projectileGroup);clear(bossGroup);clear(planetGroup);
-  if(active&&p){
-   const [px,py]=pos(p.x,p.y),ship=group(shipGroup);ship.position.set(px,py,2);ship.rotation.z=Math.max(-.2,Math.min(.2,(p.x-W/2)/W*.38));
-   const palette=[{body:0xb9f7ff,wing:0x1764a5,glow:0x32eaff,glass:0x102f68},{body:0xe9d9ff,wing:0x57338d,glow:0xc58aff,glass:0x28164e},{body:0xffe4b1,wing:0x91602d,glow:0xffb34d,glass:0x4c301a}][selectedShip]||{body:0xb9f7ff,wing:0x1764a5,glow:0x32eaff,glass:0x102f68};
-   const wings=mesh(wingShape,mat(palette.wing,.82,.24,palette.glow),ship,0,0,0,1,1,1);wings.rotation.x=-.12;
-   const hull=mesh(shipBody,mat(palette.body,.82,.2,0x163d68),ship,0,.13,.18,1,1,1);hull.rotation.z=0;
-   mesh(sphere,mat(palette.glass,.48,.12,0x1b8dff),ship,0,.13,.34,.105,.17,.055);
-   for(const side of [-1,1]){
-    const eng=mesh(cylinder,mat(palette.glow,.35,.2,palette.glow),ship,side*.34,-.23,.08,.68,.7,.68);eng.rotation.z=Math.PI;
-    const flame=mesh(geo('flame',()=>new THREE.ConeGeometry(.085,.48,10)),mat(0x54eaff,.15,.2,0x38cfff),ship,side*.34,-.53,.03,.7,1+.16*Math.sin(T*.025),.7);flame.rotation.z=Math.PI;
-   }
-   if(p.shield>0||p.cloak>0){const sh=mesh(sphere,mat(p.cloak>0?0xb68aff:0x49eaff,.2,.16,p.cloak>0?0x8b3dff:0x21dfff),ship,0,0,-.2, .62,.82,.35);sh.material.transparent=true;sh.material.opacity=.19}
-   // 3D engine drone escorts
-   for(const side of [-1,1]){const d=group(ship);d.position.set(side*.72,-.02,.3);mesh(shipBody,mat(0xc6faff,.8,.2,0x29dfff),d,0,0,0,.35,.42,.35);mesh(sphere,mat(0xffffff,.3,.12,0x50eaff),d,0,.08,.12,.09,.09,.09)}
-   enemies.slice(0,32).forEach((e,i)=>{const [x,y]=pos(e.x,e.y),g=group(enemyGroup);g.position.set(x,y,1);g.rotation.set(.25*Math.sin(T*.002+i),.3*Math.cos(T*.001+i),T*.001*(i%2?1:-1));const col=new THREE.Color(e.color||'#ff5c9a');mesh(crystal,mat(col,.72,.25,col),g,0,0,0,e.miniBoss?.62:e.elite?.42:.3,e.miniBoss?.62:e.elite?.42:.3,e.miniBoss?.62:e.elite?.42:.3);mesh(sphere,mat(0xffffff,.3,.12,0xffffff),g,0,0,.23,.085,.085,.055);if(e.shield){const r=mesh(ringGeo,mat(0x73f5ff,.35,.18,0x3deaff),g,0,0,-.08,.52,.52,.52);r.rotation.x=.5}}
-   );
-   asteroids.slice(0,18).forEach((a,i)=>{const [x,y]=pos(a.x,a.y),g=group(rockGroup);g.position.set(x,y,.4);g.rotation.set(T*.0004,a.rot||0,T*.0006);const c=a.rare?0x75fff0:a.volatile?0xff7a43:0x887d91;mesh(geo('rock',()=>new THREE.DodecahedronGeometry(1,1)),mat(c,.78,.48,a.rare?0x1affd0:0x21152b),g,0,0,0,a.r/100,a.r/100,a.r/100);if(a.rare)mesh(crystal,mat(0xcaffff,.5,.15,0x3bffff),g,0,0,.15,.13,.34,.13)});
-   if(boss){const [x,y]=pos(boss.x,boss.y),g=group(bossGroup);g.position.set(x,y,1.5);g.rotation.y=Math.sin(T*.001)*.22;g.rotation.z=Math.sin(T*.0012)*.12;const hue=[0x42eaff,0xff456d,0x8dff69,0xff8b42,0xb48aff][boss.form||0];mesh(geo('bossCore',()=>new THREE.IcosahedronGeometry(1,2)),mat(hue,.86,.2,hue),g,0,0,0,1.05,1.05,.55);mesh(sphere,mat(0x17162c,.45,.2,0x000000),g,0,0,.4,.38,.38,.16);mesh(sphere,mat(0xffffff,.25,.1,0xffffff),g,-.42,.12,.54,.12,.12,.07);mesh(sphere,mat(0xffffff,.25,.1,0xffffff),g,.42,.12,.54,.12,.12,.07);for(let k=0;k<4;k++){const a=k*Math.PI/2+T*.0007;const arm=mesh(crystal,mat(hue,.8,.2,hue),g,Math.cos(a)*.98,Math.sin(a)*.7,-.05,.23,.72,.22);arm.rotation.z=-a}const aura=mesh(ringGeo,mat(hue,.45,.2,hue),g,0,0,-.3,1.55,1.05,1);aura.rotation.x=.5}
-   shots.slice(0,80).forEach(b=>{const [x,y]=pos(b.x,b.y);mesh(geo('bolt',()=>new THREE.CapsuleGeometry(.035,.19,4,8)),mat(0x9effff,.25,.12,0x42eaff),projectileGroup,x,y,1,.8,1.3,.8)});
-   foes.slice(0,90).forEach(b=>{const [x,y]=pos(b.x,b.y);mesh(sphere,mat(b.color||0xff4d89,.2,.2,0xff3478),projectileGroup,x,y,1,.07,.07,.07)});
-  }
+  const s=window.__spaceImpact3D;if(!renderer||!s)return;
+  const {W,H,T,p,selectedShip,enemies,asteroids,boss,active,shots,foes,sector}=s;
+  starField.rotation.z=T*.000012;
+  planetRig.children.forEach((o,i)=>{o.rotation.y=T*(.000035+i*.000012);o.rotation.z=Math.sin(T*.0002+i)*.025});
+  const pal=[{body:0xb9f7ff,wing:0x1764a5,glow:0x32eaff,glass:0x102f68},{body:0xe9d9ff,wing:0x57338d,glow:0xc58aff,glass:0x28164e},{body:0xffe4b1,wing:0x91602d,glow:0xffb34d,glass:0x4c301a}][selectedShip]||{body:0xb9f7ff,wing:0x1764a5,glow:0x32eaff,glass:0x102f68};
+  ship.visible=!!(active&&p);if(ship.visible){const [x,y]=pos(p.x,p.y);ship.position.set(x,y,2);ship.rotation.z=Math.max(-.2,Math.min(.2,(p.x-W/2)/W*.38));ship.rotation.y=Math.sin(T*.004)*.04;ship.children.forEach((o,i)=>{if(i>1&&i<5)o.scale.y=.65+.35*Math.sin(T*.04+i)});if(ship.userData.palette!==selectedShip){ship.children[0].material.color.setHex(pal.wing);ship.children[1].material.color.setHex(pal.body);ship.userData.palette=selectedShip}}
+  let n=0;
+  if(active)enemies.slice(0,36).forEach((e,i)=>{const g=poolGet(enemyPool,n++,makeEnemy,scene),[x,y]=pos(e.x,e.y);g.position.set(x,y,1.3);g.rotation.set(.22*Math.sin(T*.002+i),.3*Math.cos(T*.001+i),Math.sin(T*.001+i)*.2);const col=new THREE.Color(e.color||'#ff5c9a');g.children[0].material.color.copy(col);g.children[0].material.emissive.copy(col);g.children[1].rotation.z=Math.PI+.12*Math.sin(T*.006+i);g.userData.shield.visible=!!e.shield;g.scale.setScalar(e.miniBoss?1.8:e.elite?1.28:1)});hideAfter(enemyPool,n);
+  n=0;if(active)asteroids.slice(0,24).forEach(a=>{const g=poolGet(rockPool,n++,makeRock,scene),[x,y]=pos(a.x,a.y);g.position.set(x,y,.6);g.rotation.set(T*.0003,a.rot||0,T*.0005);g.scale.setScalar(a.r/31);g.children[0].material.color.setHex(a.rare?0x75fff0:a.volatile?0xff7a43:0x887d91);g.children[1].visible=!!a.rare});hideAfter(rockPool,n);
+  n=0;if(active)shots.slice(0,90).forEach(b=>{const o=poolGet(shotPool,n++,()=>add(scene,geo.bolt,material(0x9effff,.25,.12,0x42eaff)),scene),[x,y]=pos(b.x,b.y);o.position.set(x,y,1.7);o.rotation.z=Math.atan2(-b.vx||0,-b.vy||1);});hideAfter(shotPool,n);
+  n=0;if(active)foes.slice(0,100).forEach(b=>{const o=poolGet(foePool,n++,()=>add(scene,geo.sphere,material(0xff4d89,.2,.2,0xff3478)),scene),[x,y]=pos(b.x,b.y);o.position.set(x,y,1.4);o.scale.setScalar(.07+b.r/200);o.material.color.set(b.color||'#ff4d89')});hideAfter(foePool,n);
+  bossRig.visible=!!(active&&boss);if(bossRig.visible){const [x,y]=pos(boss.x,boss.y);bossRig.position.set(x,y,1.8);bossRig.rotation.y=Math.sin(T*.001)*.22;bossRig.rotation.z=Math.sin(T*.0012)*.12;const hue=[0x42eaff,0xff456d,0x8dff69,0xff8b42,0xb48aff][boss.form||0];bossRig.children.forEach(o=>{if(o.material&&o.material.emissive)o.material.emissive.setHex(hue)});bossRig.children[bossRig.children.length-1].rotation.z=T*.0008}
   renderer.render(scene,camera);
  }
  if(init())render();
