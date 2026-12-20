@@ -1,5 +1,5 @@
 'use strict';
-const CACHE_NAME = 'space-impact-shell-v1';
+const CACHE_NAME = 'space-impact-shell-v2';
 const BASE = new URL('./', self.registration.scope);
 const APP_SHELL = [
   BASE.href,
