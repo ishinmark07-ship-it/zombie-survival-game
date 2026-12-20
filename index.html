@@ -12,8 +12,8 @@
 @media(max-height:650px){#overlay{padding:8px 12px calc(96px + env(safe-area-inset-bottom,0px))}#overlay .panel{max-height:calc(100dvh - 108px - env(safe-area-inset-bottom,0px));padding:10px 14px}.logo{font-size:clamp(28px,7vw,40px)}.sub{margin:6px 0 9px}.panel p{font-size:11px;line-height:1.4}.shipselect{margin:7px 0 2px}.shipchoice{padding:7px 3px}.primary{padding:11px;margin-top:7px}}
 
 
-/* Final menu lift: physically move every menu control above the bottom ad banner. */
-#overlay{display:flex!important;align-items:center!important;justify-content:center!important;padding:8px 14px 112px!important;overflow-y:auto!important}
+/* Final menu lift: keep controls above the bottom ad banner. Preserve JS ability to hide the overlay when gameplay starts. */
+#overlay{align-items:center!important;justify-content:center!important;padding:8px 14px 112px!important;overflow-y:auto!important}
 #overlay>.panel{position:relative!important;transform:translateY(-52px)!important;width:min(440px,100%)!important;max-height:calc(100dvh - 132px)!important;overflow-y:auto!important;padding:16px 18px!important}
 #overlay .shipselect{margin:9px 0 3px!important}
 #overlay .shipchoice{padding:8px 3px!important}
