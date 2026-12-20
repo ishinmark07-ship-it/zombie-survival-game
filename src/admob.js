@@ -45,7 +45,7 @@ async function syncMenuBanner() {
         adId: TEST_BANNER_ID,
         adSize: BannerAdSize.ADAPTIVE_BANNER,
         position: BannerAdPosition.BOTTOM_CENTER,
-        margin: 0,
+        margin: 90, // Lift the native banner 90 dp above the bottom edge.
         isTesting: true
       });
       bannerVisible = true;
