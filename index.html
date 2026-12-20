@@ -25,6 +25,7 @@ button{border:0;border-radius:12px;background:#e8b83d;color:#18202a;font-weight:
 .action{position:absolute;right:22px;z-index:1001;bottom:18px;width:75px;height:75px;border-radius:50%;background:#d94337d9;border:2px solid #fff8;color:white;font-size:14px;pointer-events:auto;display:flex;align-items:center;justify-content:center;text-align:center;touch-action:none;user-select:none;-webkit-user-select:none; -webkit-tap-highlight-color:transparent}
 #reload{right:105px;bottom:12px;width:56px;height:56px;background:#607b91dd;font-size:12px;z-index:5;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #hint{position:absolute;bottom:160px;left:0;right:0;text-align:center;color:#ffffffa8;font-size:11px;pointer-events:none}
+#dodge{right:190px;bottom:27px;width:58px;height:58px;background:#45a6a5dd;font-size:11px;z-index:5;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 @media(min-width:700px){#stickBase{left:40px} .action{right:40px}}
 </style>
 </head>
@@ -39,7 +40,7 @@ button{border:0;border-radius:12px;background:#e8b83d;color:#18202a;font-weight:
 <div id="bossBar"><div id="bossName">BOSS</div><div id="bossOuter"><div id="bossHealth"></div></div></div>
 <div id="message"><div id="msgTitle"></div><div id="submessage"></div></div>
 <div id="hint">MOVE: left joystick • SHOOT: red button • Auto-aims nearest enemy</div>
-<div id="controls"><div id="stickBase"><div id="stick"></div></div><div class="action" id="fire">FIRE</div><div class="action" id="reload">RELOAD</div></div>
+<div id="controls"><div id="stickBase"><div id="stick"></div></div><div class="action" id="fire">FIRE</div><div class="action" id="reload">RELOAD</div><div class="action" id="dodge">DODGE</div></div>
 <div id="overlay"><div class="panel"><h1>ZOMBIE<br>SURVIVAL</h1><p><b>BOSS HUNT</b><br>A gritty, cinematic zombie survival journey. Explore 10 deadly locations, face different infected types, and hunt down a unique boss in every level.</p><p class="small">Move with the joystick • Fire to auto-aim • Reload when needed • Survive and defeat the boss to advance</p><button id="startBtn">START SURVIVAL</button></div></div>
 <script>
 (()=>{
@@ -59,7 +60,7 @@ const places=[
  {name:'ABANDONED PRISON',floor:'#343239',accent:'#716779',sky:'#19151f',boss:'THE WARDEN'},
  {name:'ROOFTOP EVACUATION ZONE',floor:'#3b3b40',accent:'#797e8a',sky:'#202531',boss:'THE ALPHA OVERLORD'}
 ];
-let player={x:0,y:0,r:15,hp:100,speed:190,ammo:12,reserve:60,angle:0,shotCd:0,inv:0};
+let player={x:0,y:0,r:15,hp:100,speed:190,ammo:12,reserve:60,angle:0,shotCd:0,inv:0,dodgeCd:0};
 let enemies=[],bullets=[],hostile=[],particles=[],level=1,kills=0,need=0,spawned=0,boss=null,playing=false,transition=0;
 const bossWeapons=["CLEAVER","HOOKED CHAIN","TOXIC NEEDLER","HEAVY SPIKE CLUB","INDUSTRIAL SAW","SCRAP RIFLE","DUAL RUST BLADES","FIREBOMB LAUNCHER","BREACH SHOTGUN","ALPHA MACHINE GUN"];
 const bossWeapon=()=>bossWeapons[Math.max(0,Math.min(9,level-1))];
@@ -82,11 +83,11 @@ function spawnZombie(isBoss=false){
  let side=Math.floor(Math.random()*4),x,y;
  if(side===0){x=rand(0,W);y=-35}else if(side===1){x=W+35;y=rand(0,H)}else if(side===2){x=rand(0,W);y=H+35}else{x=-35;y=rand(0,H)}
  let hp=isBoss? 420+level*160 : 38+level*12;
- const types=['walker','runner','brute','shambler'];
- let type=isBoss?'boss-'+level:types[Math.floor(Math.random()*Math.min(types.length,1+Math.floor(level/2)))];
+ const types=level<2?['walker']:level<4?['walker','runner','brute']:['walker','runner','brute','shambler','spitter','bomber'];
+ let type=isBoss?'boss-'+level:types[Math.floor(Math.random()*types.length)];
  let elite=type==='brute';
  if(!isBoss&&elite){hp*=1.65;}
- enemies.push({x,y,r:isBoss?31:(elite?19: type==='runner'?13:15),hp,max:hp,speed:isBoss?54+level*4.5:(type==='runner'?rand(82,102)+level*7:elite?rand(32,45)+level*3:rand(43,64)+level*5),damage:isBoss?32+level*2.5:elite?18+level:11+Math.floor(level),boss:isBoss,type,hit:0,phase:rand(0,6.28)});
+ enemies.push({x,y,r:isBoss?31:(elite?19: type==='runner'?13:15),hp,max:hp,speed:isBoss?54+level*4.5:(type==='runner'?rand(82,102)+level*7:elite?rand(32,45)+level*3:rand(43,64)+level*5),damage:isBoss?32+level*2.5:elite?18+level:type==='bomber'?24:11+Math.floor(level),boss:isBoss,type,hit:0,phase:rand(0,6.28),rangedCd:rand(1.5,3.2)});
  if(isBoss){boss=enemies[enemies.length-1];$('bossBar').style.display='block';$('bossName').textContent='LEVEL '+level+' BOSS — '+place().boss+' • '+bossWeapon()}
 }
 function spawnForLevel(){if(spawned<need){spawnZombie();spawned++}else if(enemies.length===0&&!boss){spawnZombie(true)}}
@@ -113,7 +114,7 @@ function shoot(){
  bullets.push({x:player.x+Math.cos(ang)*18,y:player.y+Math.sin(ang)*18,vx:Math.cos(ang)*520,vy:Math.sin(ang)*520,life:.65,damage:29+level*2.5});
  for(let i=0;i<3;i++)particles.push({x:player.x+Math.cos(ang)*20,y:player.y+Math.sin(ang)*20,vx:rand(-60,60),vy:rand(-60,60),life:.12,color:'#ffdb78'});
 }
-const fireBtn=$('fire'),reloadBtn=$('reload');
+const fireBtn=$('fire'),reloadBtn=$('reload'),dodgeBtn=$('dodge');
 let firePointerId=null,lastFireAction=0,lastReloadAction=0;
 function doFire(){const now=Date.now();if(now-lastFireAction<90)return;lastFireAction=now;fireHeld=true;shoot()}
 function stopFire(e){if(firePointerId===null||(e&&e.pointerId===firePointerId)){fireHeld=false;firePointerId=null}}
@@ -136,7 +137,9 @@ base.addEventListener('pointermove',e=>{if(joy.active&&e.pointerId===joy.id)move
 function moveJoy(e){let dx=e.clientX-joy.cx,dy=e.clientY-joy.cy,m=Math.hypot(dx,dy),lim=38;if(m>lim){dx=dx/m*lim;dy=dy/m*lim}joy.x=dx/lim;joy.y=dy/lim;stick.style.transform=`translate(${dx}px,${dy}px)`}
 function endJoy(e){if(e.pointerId===joy.id){joy.active=false;joy.x=joy.y=0;stick.style.transform='translate(0,0)'}}
 base.addEventListener('pointerup',endJoy);base.addEventListener('pointercancel',endJoy);
-addEventListener('keydown',e=>{if(e.key===' '){shoot()}if(e.key==='r')reload()});
+function dodge(){if(!playing||player.dodgeCd>0)return;let dx=joy.x,dy=joy.y;if(Math.hypot(dx,dy)<.1){dx=Math.cos(player.angle);dy=Math.sin(player.angle)}let m=Math.hypot(dx,dy)||1;player.x=Math.max(18,Math.min(W-18,player.x+dx/m*115));player.y=Math.max(30,Math.min(H-25,player.y+dy/m*115));player.dodgeCd=2;player.inv=.5;for(let i=0;i<10;i++)particles.push({x:player.x,y:player.y,vx:rand(-120,120),vy:rand(-120,120),life:.35,color:'#70d9d0'});}
+dodgeBtn.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();dodge()});dodgeBtn.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();dodge()},{passive:false});
+addEventListener('keydown',e=>{if(e.key===' '){shoot()}if(e.key==='r')reload();if(e.key==='Shift')dodge()});
 function drawBackground(){
  const idx=(level-1)%places.length, p=place();
  const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,p.sky);sky.addColorStop(.58,'#343b3b');sky.addColorStop(1,p.floor);
@@ -265,8 +268,8 @@ function draw(){
  // blood pools
  for(let e of enemies){if(e.hp<e.max*.7){ctx.fillStyle='#5a111b55';ctx.beginPath();ctx.ellipse(e.x,e.y+9,e.r*1.2,e.r*.5,0,0,6.28);ctx.fill()}}
  for(let b of bullets){ctx.strokeStyle='#ffd36b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.x-b.vx*.025,b.y-b.vy*.025);ctx.stroke()}
- for(let b of hostile){ctx.fillStyle=b.kind==='fire'?'#ff6a25':'#b9d66a';ctx.beginPath();ctx.arc(b.x,b.y,b.kind==='fire'?7:5,0,6.28);ctx.fill();ctx.strokeStyle='#ffe0a0';ctx.lineWidth=2;ctx.stroke()}
- for(let e of enemies){if(e.boss){ctx.save();ctx.globalAlpha=.22+.12*Math.sin(performance.now()*.009);ctx.fillStyle='#ff382e';ctx.beginPath();ctx.ellipse(e.x,e.y+5,e.r*1.7,e.r*1.5,0,0,6.28);ctx.fill();ctx.restore()}drawHuman(e.x,e.y,Math.atan2(player.y-e.y,player.x-e.x),true,e.boss,e.type);if(e.boss){ctx.fillStyle='#ff4b4b';ctx.font='bold 900 13px Arial';ctx.textAlign='center';ctx.fillText('BOSS • '+bossWeapon(),e.x,e.y-49);ctx.fillStyle='#fff';ctx.fillRect(e.x-23,e.y-43,46,3);ctx.fillStyle='#ed3939';ctx.fillRect(e.x-23,e.y-43,46*Math.max(0,e.hp/e.max),3)}}
+ for(let b of hostile){ctx.fillStyle=b.kind==='fire'?'#ff6a25':b.kind==='acid'?'#9be85e':'#b9d66a';ctx.beginPath();ctx.arc(b.x,b.y,b.kind==='fire'?7:5,0,6.28);ctx.fill();ctx.strokeStyle='#ffe0a0';ctx.lineWidth=2;ctx.stroke()}
+ for(let e of enemies){if(e.type==='bomber'){ctx.save();ctx.globalAlpha=.45+.35*Math.sin(performance.now()*.018);ctx.fillStyle='#ff7a24';ctx.beginPath();ctx.arc(e.x,e.y,e.r+8,0,6.28);ctx.fill();ctx.restore()}if(e.boss){ctx.save();ctx.globalAlpha=.22+.12*Math.sin(performance.now()*.009);ctx.fillStyle='#ff382e';ctx.beginPath();ctx.ellipse(e.x,e.y+5,e.r*1.7,e.r*1.5,0,0,6.28);ctx.fill();ctx.restore()}drawHuman(e.x,e.y,Math.atan2(player.y-e.y,player.x-e.x),true,e.boss,e.type);if(e.boss){ctx.fillStyle='#ff4b4b';ctx.font='bold 900 13px Arial';ctx.textAlign='center';ctx.fillText('BOSS • '+bossWeapon(),e.x,e.y-49);ctx.fillStyle='#fff';ctx.fillRect(e.x-23,e.y-43,46,3);ctx.fillStyle='#ed3939';ctx.fillRect(e.x-23,e.y-43,46*Math.max(0,e.hp/e.max),3)}}
  if(player.inv>0&&Math.floor(performance.now()/80)%2===0)ctx.globalAlpha=.45;
  drawHuman(player.x,player.y,player.angle,false,false);ctx.globalAlpha=1;
  if(fireHeld&&player.shotCd>.12){ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.angle);ctx.fillStyle='#ffe29a';ctx.shadowColor='#ff9e32';ctx.shadowBlur=18;ctx.beginPath();ctx.moveTo(25,-4);ctx.lineTo(42,0);ctx.lineTo(25,5);ctx.closePath();ctx.fill();ctx.restore()}
@@ -275,7 +278,7 @@ function draw(){
 function update(dt){
  if(!playing)return;
  if(transition>0){transition-=dt;if(transition<=0)hideMessage()}
- player.shotCd-=dt;player.inv-=dt;
+ player.shotCd-=dt;player.inv-=dt;player.dodgeCd-=dt;
  player.x=Math.max(18,Math.min(W-18,player.x+joy.x*player.speed*dt));player.y=Math.max(30,Math.min(H-25,player.y+joy.y*player.speed*dt));
  if(fireHeld)shoot();
  for(let b of bullets){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;for(let e of enemies){if(e.hp>0&&Math.hypot(b.x-e.x,b.y-e.y)<e.r+4){e.hp-=b.damage;b.life=0;e.hit=.1;for(let i=0;i<5;i++)particles.push({x:e.x,y:e.y,vx:rand(-90,90),vy:rand(-90,90),life:.25,color:'#9a3029'});break}}}
@@ -287,7 +290,7 @@ function update(dt){
    if(e.dashTime>0){e.x+=e.dashX*e.speed*3.2*dt;e.y+=e.dashY*e.speed*3.2*dt;e.dashTime-=dt}
    else if(d>115){const orbit=Math.sin(e.phase*1.7)*.34;e.x+=Math.cos(Math.atan2(dy,dx)+Math.PI+orbit)*e.speed*.48*dt;e.y+=Math.sin(Math.atan2(dy,dx)+Math.PI+orbit)*e.speed*.48*dt}
    else{e.x+=dx/d*e.speed*.62*dt;e.y+=dy/d*e.speed*.62*dt}
-   if(e.attackCd<=0){const a=Math.atan2(dy,dx),fast=level>=6?255:205;const fire=(ang,spd=fast,kind='metal',damage=level>=8?19:15)=>hostile.push({x:e.x,y:e.y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,life:3,damage,kind});
+   if(e.attackCd<=0){const a=Math.atan2(dy,dx),enraged=e.hp<e.max*.4,fast=level>=6?255:205;const fire=(ang,spd=fast,kind='metal',damage=level>=8?19:15)=>hostile.push({x:e.x,y:e.y,vx:Math.cos(ang)*spd,vy:Math.sin(ang)*spd,life:3,damage,kind});
     if(level===4){for(let k=0;k<10;k++)fire(k*Math.PI/5,175,'shock',13)}
     else if(level===8){for(let k=-2;k<=2;k++)fire(a+k*.22,220,'fire',20)}
     else if(level===9){for(let k=-2;k<=2;k++)fire(a+k*.13,310,'pellet',15)}
@@ -297,21 +300,21 @@ function update(dt){
     else if(level===2){for(let k=-1;k<=1;k++)fire(a+k*.34,185,'chain',12)}
     else if(level===7){for(let k=-1;k<=1;k++)fire(a+k*.2,210,'blade',16)}
     else fire(a,level===3?235:195,level===1?'cleaver':'acid',level===1?14:16);
-    e.attackCd=Math.max(.42,1.35-level*.075);
+    if(enraged){for(let k=-2;k<=2;k++)fire(a+k*.28,fast+35,'rage',level>=8?23:18)}e.attackCd=Math.max(.32,(enraged?.68:1.35)-level*.075);
    }
-  }else{e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt}
+  }else if(e.type==='spitter'&&level>=4){e.rangedCd-=dt;if(d>125){e.x+=dx/d*e.speed*.65*dt;e.y+=dy/d*e.speed*.65*dt}else{e.x-=dx/d*e.speed*.22*dt;e.y-=dy/d*e.speed*.22*dt}if(e.rangedCd<=0){let a=Math.atan2(dy,dx);hostile.push({x:e.x,y:e.y,vx:Math.cos(a)*180,vy:Math.sin(a)*180,life:3,damage:13+level,kind:'acid'});e.rangedCd=2.4}}else{e.x+=dx/d*e.speed*dt;e.y+=dy/d*e.speed*dt}
   if(d<player.r+e.r&&player.inv<=0){player.hp-=e.damage*dt;player.inv=.04}
  }
  for(let b of hostile){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;if(Math.hypot(b.x-player.x,b.y-player.y)<player.r+7&&player.inv<=0){player.hp-=b.damage;player.inv=.35;b.life=0}}
  hostile=hostile.filter(b=>b.life>0&&b.x>-30&&b.x<W+30&&b.y>-30&&b.y<H+30);
- let dead=enemies.filter(e=>e.hp<=0);for(let e of dead){kills++;if(e.boss){boss=null;level++;player.hp=Math.min(100,player.hp+25);player.reserve=Math.max(player.reserve,36)+36;player.ammo=12;fireHeld=false;showMessage('BOSS DEFEATED!','Next level: '+place().name,1800);transition=1.8;setTimeout(()=>{if(playing)resetLevel()},1800)}}
+ let dead=enemies.filter(e=>e.hp<=0);for(let e of dead){kills++;if(e.type==='bomber'&&!e.boss){for(let k=0;k<10;k++){let a=k*Math.PI/5;hostile.push({x:e.x,y:e.y,vx:Math.cos(a)*155,vy:Math.sin(a)*155,life:1.1,damage:18+level,kind:'fire'})}}if(e.boss){boss=null;level++;player.hp=Math.min(100,player.hp+25);player.reserve=Math.max(player.reserve,36)+36;player.ammo=12;fireHeld=false;showMessage('BOSS DEFEATED!','Next level: '+place().name,1800);transition=1.8;setTimeout(()=>{if(playing)resetLevel()},1800)}}
  enemies=enemies.filter(e=>e.hp>0);
  if(!boss&&transition<=0&&spawned<need&&enemies.length<Math.min(5+level,12)){spawnZombie();spawned++}
  if(!boss&&transition<=0&&spawned>=need&&enemies.length===0)spawnZombie(true);
  for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt}particles=particles.filter(p=>p.life>0);
  if(player.hp<=0){player.hp=0;playing=false;$('overlay').style.display='flex';$('overlay').innerHTML='<div class="panel"><h1>YOU WERE OVERRUN</h1><p>You reached <b>LEVEL '+level+'</b> and defeated '+kills+' zombies.</p><button id="startBtn">TRY AGAIN</button></div>';$('startBtn').onclick=start}
  $('hpTxt').textContent=Math.ceil(player.hp);$('health').style.width=Math.max(0,player.hp)+'%';$('ammoTxt').textContent=player.ammo+' / '+player.reserve;$('killsTxt').textContent=kills;
- if(boss){$('bossHealth').style.width=Math.max(0,boss.hp/boss.max*100)+'%'}
+ if(boss){$('bossHealth').style.width=Math.max(0,boss.hp/boss.max*100)+'%';$('bossName').textContent=(boss.hp<boss.max*.4?'⚠ ENRAGED — ':'LEVEL '+level+' BOSS — ')+place().boss+' • '+bossWeapon()}
 }
 let last=performance.now();function loop(now){let dt=Math.min(.033,(now-last)/1000);last=now;update(dt);draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
 })();
